@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GCchecker</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+<style>
+*{box-sizing:border-box;}
+
+html, body {
+    margin:0;
+    padding:0;
+    background:transparent;
+    color:#fff;
+    font-family: "Hiragino Kaku Gothic ProN", "Helvetica Neue", Meiryo, sans-serif;
+    overflow:auto;
+    width: 100%;
+    height: 100%;
+}
+
+:root{
+    --base-font: clamp(10px, 3.65vw, 24px);
+}
+
+.panel{
+    width: 100%;
+    min-height: 100vh;
+    background:rgba(17,17,17,0.80);
+    border-radius:12px;
+    padding: 8px;
+    -webkit-app-region: drag;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+}
+
+/* 出力部分（result） */
+.result{
+    margin-bottom:6px; 
+    background:rgba(0, 0, 0, 0.6); 
+    border:1px solid rgba(255, 255, 255, 0.2); 
+    border-radius:8px;
+    padding:3px 6px; 
+    line-height:1.25; 
+    font-size: clamp(14px, 4.2vw, 38px); 
+    font-weight:bold;
+    flex: 0 0 auto;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+}
+
+/* ①〜⑥の行間 */
+.action-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    width: 100%;
+}
+
+.grid-row {
+    display: grid;
+    grid-template-columns: 1.8em 1fr 1px 1fr;
+    align-items: center;
+    gap: 4px;
+}
+
+.grid-num {
+    text-align: center;
+    font-weight: bold;
+}
+
+.grid-col-left {
+    text-align: center;
+    white-space: nowrap;
+}
+
+.grid-col-right {
+    text-align: center;
+    white-space: nowrap;
+}
+
+.grid-divider {
+    background: rgba(255, 255, 255, 0.3);
+    height: 80%;
+    width: 1px;
+}
+
+/* ボタンまわり */
+.gcRow{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin: 2px 0;
+}
+
+.label{
+    flex:0 0 clamp(75px, 14vw, 120px);
+    width:clamp(75px, 14vw, 120px);
+    font-size:var(--base-font);
+    font-weight:bold;
+    white-space:nowrap;
+}
+
+.gcBtns{
+    display:flex;
+    gap:6px;
+    flex: 1;
+}
+
+.gcBtns .btn{
+    font-size:var(--base-font);
+    line-height:1;
+    height:2.4em;
+    padding:0 6px;
+    border:none;
+    border-radius:6px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    white-space:nowrap;
+    flex:1;
+    max-width:10.0em;
+    text-align:center;
+    font-weight:bold;
+    -webkit-app-region:no-drag;
+}
+
+/* ボタンの配色設定 */
+.btn.state-true { background: #00b0ff; color: #000; }       /* 真：水色 */
+.btn.state-false { background: #ffd600; color: #000; }      /* 偽：黄色 */
+
+/* カラー定義 */
+.stop{ color:#ffd600; font-weight:900; }
+.move{ color:#4fc3ff; font-weight:900; }
+.cyanText{ color:#4fc3ff; font-weight:900; }
+.yellowText{ color:#ffd600; font-weight:900; }
+.whiteText{ color:#ffffff; font-weight:900; }
+
+/* ⑦予測マトリクス */
+.result-table {
+    margin-top: 2px;
+    margin-bottom: 0px;
+    font-size: 0.98em; 
+    border-collapse: collapse;
+    table-layout: fixed; 
+    width: 100%;
+}
+.result-table td, .result-table th {
+    padding: 1px 0; 
+    border: 1px solid #444;
+    text-align: center;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+body.small-size .result-table td, body.small-size .result-table th {
+    padding: 1px 0; 
+}
+.result-table th.row-label {
+    text-align: left;
+    width: 70px; 
+    font-weight: bold;
+    border: none;
+}
+.result-table td {
+    width: 4.5em; 
+}
+.result-ans {
+    background: rgba(34, 34, 34, 0.8); 
+    font-weight: 900;
+}
+
+/* 下部制御ボタン */
+.btnRow{
+    display:flex;
+    gap:6px;
+    margin-top: 6px;     
+    margin-bottom: 2px;
+    flex: 0 0 auto;      
+}
+
+.reset, #viewBtn, #sizeBtn {
+    flex:1;
+    height: 2.0em;       
+    border:none;
+    border-radius:6px;
+    font-weight:bold;
+    -webkit-app-region:no-drag;
+    white-space: nowrap;
+    font-size: calc(var(--base-font) * 0.85); 
+}
+
+.reset{ background:#b00020; color:#fff; }
+#viewBtn{ background:#444; color:#fff; }
+#sizeBtn { background: #2a2a2a; color: #4fc3ff; border: 1px solid #4fc3ff; }
+
+.statusIcon{ height:1.2em; width:auto; margin-left:0.35em; vertical-align:middle; border-radius:50%; }
+.tableIcon{ height:1.2em; width:auto; vertical-align:middle; border-radius:50%; }
+</style>
+</head>
+
+<body>
+<div class="panel">
+<div id="result" class="result">
+    <div id="capture-area"></div>
+    <div id="predict-area"></div>
+</div>
+
+<div class="gcRow">
+    <div class="label">GC1</div>
+    <div class="gcBtns">
+        <button class="btn" data-id="f1"></button>
+        <button class="btn" data-id="t1"></button>
+    </div>
+</div>
+<div class="gcRow">
+    <div class="label">GC2</div>
+    <div class="gcBtns">
+        <button class="btn" data-id="f2"></button>
+    </div>
+</div>
+<div class="gcRow">
+    <div class="label">炎・津波</div>
+    <div class="gcBtns">
+        <button class="btn" data-id="c5" data-label="ほのお"></button>
+        <button class="btn" data-id="c6" data-label="つなみ"></button>
+    </div>
+</div>
+<div class="gcRow">
+    <div class="label">サンダガ</div>
+    <div class="gcBtns">
+        <button class="btn" data-id="c8" data-label="チャージ"></button>
+        <button class="btn out-btn" data-id="d8" data-label="アウト"></button>
+    </div>
+</div>
+<div class="gcRow">
+    <div class="label">ブリザガ</div>
+    <div class="gcBtns">
+        <button class="btn" data-id="c9" data-label="チャージ"></button>
+        <button class="btn out-btn" data-id="d9" data-label="アウト"></button>
+    </div>
+</div>
+
+<div class="btnRow">
+    <button class="reset" onclick="resetAll()">リセット</button>
+    <button id="viewBtn" onclick="toggleMode()">表示：予測</button>
+    <button id="sizeBtn" onclick="toggleSize()">サイズ：大</button>
+</div>
+</div>
+
+<script>
+const DISCORD_WEBHOOK_URL = "ここにURLを貼る";
+
+/* 
+ =========================================================
+ ★ キー割り当て設定 ★
+ 左側: キー名 (例: 'num7')  /  右側: 対応するボタンID
+ =========================================================
+*/
+const KEY_MAPS = {
+    // 【予測モード時】のキーバインド
+    predict: {
+        'num7': 'f1',  // GC1：真偽
+        'num0': 't1',  // GC1：水雷（早/遅）
+        'num8': 'f2',  // GC2：真偽
+        'num4': 'c5',  // ほのお
+        'num5': 'c6',  // つなみ
+        'num1': 'c8',  // サンダガ チャージ
+        'num2': 'c9',  // ブリザガ チャージ
+    },
+    // 【手動入力モード時】のキーバインド
+    manual: {
+        'num7': 'f1',  // GC1：真偽
+        'num0': 't1',  // GC1：水雷（早/遅）
+        'num4': 'f2',  // GC2：真偽
+        'num8': 'c5',  // ほのお
+        'num9': 'c6',  // つなみ
+        'num5': 'c8',  // サンダガ チャージ
+        'num6': 'd8',  // サンダガ アウト
+        'num2': 'c9',  // ブリザガ チャージ
+        'num3': 'd9',  // ブリザガ アウト
+    },
+    // 【共通機能】のキーバインド
+    common: {
+        'nummult': 'reset',    // テンキー [*] -> リセット
+        'numenter': 'discord'  // テンキー [Enter] -> Discord送信
+    }
+};
+
+const s = { firstThunderEarly:true, f1:true, f2:true, c5:true, c6:true, c8:true, d8:true, c9:true, d9:true };
+let predictMode = true;
+let currentSize = 'large';
+
+function renderUI(){
+    document.querySelectorAll(".out-btn").forEach(btn => {
+        btn.style.display = predictMode ? "none" : "flex";
+    });
+
+    document.querySelectorAll(".btn").forEach(btn=>{
+        const id = btn.dataset.id;
+        let val = (id==="t1") ? s.firstThunderEarly : s[id];
+        
+        btn.classList.toggle("state-true", !!val);
+        btn.classList.toggle("state-false", !val);
+
+        if(id==="t1"){ btn.textContent = "水雷（" + (s.firstThunderEarly ? "早" : "遅") + "）"; }
+        else if(id==="f1"){ btn.innerHTML = s.f1 ? '真 <img src="真.png" class="statusIcon">' : '偽 <img src="偽.png" class="statusIcon">'; }
+        else if(id==="f2"){ btn.innerHTML = s.f2 ? '真 <img src="真.png" class="statusIcon">' : '偽 <img src="偽.png" class="statusIcon">'; }
+        else{ btn.innerHTML = val ? `${btn.dataset.label}（真 <img src="真.png" class="statusIcon">）` : `${btn.dataset.label}（偽 <img src="偽.png" class="statusIcon">）`; }
+    });
+}
+
+function colorText(text) {
+    if (text === "踏む" || text === "踏ま") {
+        return `<span class="cyanText">${text}</span>`;
+    } else if (text === "扇" || text === "直線") {
+        return `<span class="yellowText">${text}</span>`;
+    }
+    return text;
+}
+
+function formatActionText(eyeState, jobState) {
+    const stop = '<span class="stop">止</span>';
+    const move = '<span class="move">動</span>';
+
+    if (eyeState === stop && jobState === stop) {
+        return { left: `全員：${stop}`, right: '' };
+    }
+    if (eyeState === move && jobState === move) {
+        return { left: '', right: `全員：${move}` };
+    }
+
+    let leftText = '';
+    let rightText = '';
+
+    if (eyeState === stop) {
+        leftText = `視線：${stop}`;
+    } else {
+        rightText = `視線：${move}`;
+    }
+
+    if (jobState === stop) {
+        leftText = leftText ? `${leftText} 無職：${stop}` : `無職：${stop}`;
+    } else {
+        rightText = rightText ? `${rightText} 無職：${move}` : `無職：${move}`;
+    }
+
+    return { left: leftText, right: rightText };
+}
+
+function calc(){
+    const f1 = s.f1; const f2 = s.f2;
+    
+    const textWater = '<span class="cyanText">水</span><span class="whiteText">：</span>';
+    const textThunder = '<span class="yellowText">雷</span><span class="whiteText">：</span>';
+    
+    const spreadText = '<span class="yellowText">散開</span>';
+    const headshareText = '<span class="cyanText">頭割</span>';
+
+    const thunderSpread = `${textThunder}${spreadText}`;
+    const waterHeadshare = `${textWater}${headshareText}`;
+    const waterSpread = `${textWater}${spreadText}`;
+    const thunderHeadshare = `${textThunder}${headshareText}`;
+    
+    let r1_left = f1 ? thunderSpread : waterSpread;
+    let r1_right = f1 ? waterHeadshare : thunderHeadshare;
+    
+    let r4_left = f2 ? thunderSpread : waterSpread;
+    let r4_right = f2 ? waterHeadshare : thunderHeadshare;
+
+    if(!s.firstThunderEarly){
+        let tmp_left = r1_left; r1_left = r4_left; r4_left = tmp_left;
+        let tmp_right = r1_right; r1_right = r4_right; r4_right = tmp_right;
+    }
+
+    const stop = '<span class="stop">止</span>';
+    const move = '<span class="move">動</span>';
+
+    const act1 = formatActionText(f1 ? stop : move, f2 ? stop : move);
+    const act4 = formatActionText(f2 ? stop : move, f1 ? stop : move);
+
+    const v1 = f1 ? '<span class="yellowText">見ない</span>' : '<span class="cyanText">見る</span>';
+    const v4 = f2 ? '<span class="yellowText">見ない</span>' : '<span class="cyanText">見る</span>';
+    
+    const k5 = s.c5 ? '<span class="yellowText">中央から外へ</span>' : '<span class="cyanText">中央待機</span>';
+    const k6 = !s.c6 ? '<span class="yellowText">中央から外へ</span>' : '<span class="cyanText">中央待機</span>';
+
+    const col1_left = [r1_left, act1.left].filter(Boolean).join(' ');
+    const col1_right = [r1_right, act1.right].filter(Boolean).join(' ');
+
+    const col4_left = [r4_left, act4.left].filter(Boolean).join(' ');
+    const col4_right = [r4_right, act4.right].filter(Boolean).join(' ');
+
+    document.getElementById("capture-area").innerHTML = `
+<div class="action-grid">
+    <div class="grid-row">
+        <div class="grid-num">①</div>
+        <div class="grid-col-left">${col1_left}</div>
+        <div class="grid-divider"></div>
+        <div class="grid-col-right">${col1_right}</div>
+    </div>
+    <div class="grid-row">
+        <div class="grid-num">②</div>
+        <div class="grid-col-left">${v1}</div>
+        <div class="grid-divider"></div>
+        <div class="grid-col-right"></div>
+    </div>
+    <div class="grid-row">
+        <div class="grid-num">③</div>
+        <div class="grid-col-left">${k5}</div>
+        <div class="grid-divider"></div>
+        <div class="grid-col-right"></div>
+    </div>
+    <div class="grid-row">
+        <div class="grid-num">④</div>
+        <div class="grid-col-left">${col4_left}</div>
+        <div class="grid-divider"></div>
+        <div class="grid-col-right">${col4_right}</div>
+    </div>
+    <div class="grid-row">
+        <div class="grid-num">⑤</div>
+        <div class="grid-col-left">${v4}</div>
+        <div class="grid-divider"></div>
+        <div class="grid-col-right"></div>
+    </div>
+    <div class="grid-row">
+        <div class="grid-num">⑥</div>
+        <div class="grid-col-left">${k6}</div>
+        <div class="grid-divider"></div>
+        <div class="grid-col-right"></div>
+    </div>
+</div>`;
+
+    let predictHtml = "";
+    if (predictMode) {
+        const res_tt8 = s.c8 ? "踏ま" : "直線";
+        const res_tt9 = s.c9 ? "踏ま" : "扇"; 
+        let pattern_TT = (res_tt8 === "踏ま" && res_tt9 === "踏ま") ? "踏ま" : 
+                         (res_tt8 !== "踏ま" && res_tt9 !== "踏ま") ? "踏む" : (res_tt8 === "踏ま" ? "扇" : "直線");
+
+        const res_ff8 = !s.c8 ? "踏ま" : "直線";
+        const res_ff9 = !s.c9 ? "踏ま" : "扇";
+        let pattern_FF = (res_ff8 === "踏ま" && res_ff9 === "踏ま") ? "踏ま" : 
+                         (res_ff8 !== "踏ま" && res_ff9 !== "踏ま") ? "踏む" : (res_ff8 === "踏ま" ? "扇" : "直線");
+
+        const res_tf8 = s.c8 ? "踏ま" : "直線";
+        const res_tf9 = !s.c9 ? "踏ま" : "扇";
+        let pattern_TF = (res_tf8 === "踏ま" && res_tf9 === "踏ま") ? "踏ま" : 
+                         (res_tf8 !== "踏ま" && res_tf9 !== "踏ま") ? "踏む" : (res_tf8 === "踏ま" ? "扇" : "直線");
+
+        const res_ft8 = !s.c8 ? "踏ま" : "直線";
+        const res_ft9 = s.c9 ? "踏ま" : "扇";
+        let pattern_FT = (res_ft8 === "踏ま" && res_ft9 === "踏ま") ? "踏ま" : 
+                         (res_ft8 !== "踏ま" && res_ft9 !== "踏ま") ? "踏む" : (res_ft8 === "踏ま" ? "扇" : "直線");
+
+        const imgTrue = '<img src="真.png" class="tableIcon">';
+        const imgFalse = '<img src="偽.png" class="tableIcon">';
+
+        predictHtml = `<div style="margin-top:1px; font-size:0.88em;">⑦ 最終候補</div>
+<table class="result-table">
+    <tr>
+        <th class="row-label">雷（上）</th>
+        <td>${imgTrue}</td>
+        <td>${imgTrue}</td>
+        <td>${imgFalse}</td>
+        <td>${imgFalse}</td>
+    </tr>
+    <tr>
+        <th class="row-label">氷（下）</th>
+        <td>${imgTrue}</td>
+        <td>${imgFalse}</td>
+        <td>${imgTrue}</td>
+        <td>${imgFalse}</td>
+    </tr>
+    <tr class="result-ans">
+        <th class="row-label" style="background:#000; color:#fff;">結果</th>
+        <td>${colorText(pattern_TT)}</td>
+        <td>${colorText(pattern_TF)}</td>
+        <td>${colorText(pattern_FT)}</td>
+        <td>${colorText(pattern_FF)}</td>
+    </tr>
+</table>`;
+    } else {
+        const j8 = (s.c8 === s.d8) ? "踏ま" : "直線";
+        const j9 = (s.c9 === s.d9) ? "踏ま" : "扇";
+        
+        let l1;
+        if(j8==="踏ま" && j9==="踏ま") l1="踏ま";
+        else if(j8!=="踏ま" && j9!=="踏ま") l1="踏む";
+        else l1=(j8==="踏ま") ? j9 : j8;
+
+        predictHtml = `<div style="margin-top:4px; font-size:1.1em;">⑦ 結果：【 ${colorText(l1)} 】</div>`;
+    }
+    document.getElementById("predict-area").innerHTML = predictHtml;
+}
+
+function sendToDiscord() {
+    if(!DISCORD_WEBHOOK_URL || DISCORD_WEBHOOK_URL.includes("ここにURL")) return;
+
+    const target = document.getElementById("capture-area");
+    const now = new Date();
+    const timeStr = `🕒 **${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')} 送信**`;
+    
+    html2canvas(target, {
+        backgroundColor: "#000000",
+        width: 400,
+        windowWidth: 400,
+        scale: 2 
+    }).then(canvas => {
+        canvas.toBlob(blob => {
+            const formData = new FormData();
+            formData.append("file", blob, "result.png");
+            formData.append("payload_json", JSON.stringify({ content: timeStr }));
+
+            fetch(DISCORD_WEBHOOK_URL, {
+                method: "POST",
+                body: formData
+            }).catch(err => console.error("Discord送信エラー:", err));
+        }, "image/png");
+    });
+}
+
+function toggleMode(){
+    predictMode = !predictMode;
+    document.getElementById("viewBtn").textContent = predictMode ? "表示：予測" : "表示：手動入力";
+    renderUI();
+    calc();
+}
+
+function toggleSize(){
+    const btn = document.getElementById("sizeBtn");
+    if (currentSize === 'large') {
+        currentSize = 'small';
+        btn.textContent = "サイズ：小";
+        document.body.classList.add("small-size");
+        window.resizeTo(390, 480); 
+    } else {
+        currentSize = 'large';
+        btn.textContent = "サイズ：大";
+        document.body.classList.remove("small-size");
+        window.resizeTo(430, 540); 
+    }
+}
+
+document.querySelectorAll(".btn").forEach(btn=>{
+    btn.addEventListener("pointerdown",(e)=>{
+        e.preventDefault(); const id = btn.dataset.id;
+        if(id==="t1") s.firstThunderEarly = !s.firstThunderEarly; else s[id] = !s[id];
+        renderUI(); calc();
+    });
+});
+
+function resetAll(){ Object.keys(s).forEach(k=>{ if(typeof s[k]==="boolean") s[k]=true; }); s.firstThunderEarly = true; renderUI(); calc(); }
+
+// モードに応じたキー判定処理
+if (window.electronAPI) {
+    window.electronAPI.onShortcut((key) => {
+        if (KEY_MAPS.common[key]) {
+            const action = KEY_MAPS.common[key];
+            if (action === 'reset') resetAll();
+            if (action === 'discord') sendToDiscord();
+            return;
+        }
+
+        const currentMap = predictMode ? KEY_MAPS.predict : KEY_MAPS.manual;
+        const targetId = currentMap[key];
+
+        if (targetId) {
+            if (targetId === "t1") {
+                s.firstThunderEarly = !s.firstThunderEarly;
+            } else {
+                s[targetId] = !s[targetId];
+            }
+            renderUI();
+            calc();
+        }
+    });
+}
+
+window.resizeTo(430, 540);
+renderUI(); 
+calc();
+</script>
+</body>
+</html>
